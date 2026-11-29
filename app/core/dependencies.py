@@ -37,7 +37,12 @@ def get_current_user(
             algorithms=[ALGORITHM]
         )
 
-        user_id = int(payload.get("sub"))
+        subject = payload.get("sub")
+
+        if subject is None:
+            raise credentials_exception
+
+        user_id = int(subject)
 
     except (jwt.InvalidTokenError, TypeError, ValueError):
         raise credentials_exception

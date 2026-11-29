@@ -16,6 +16,9 @@ ACCESS_TOKEN_EXPIRE_MINUTES = int(
 if not SECRET_KEY:
     raise ValueError("SECRET_KEY is not configured")
 
+if len(SECRET_KEY) < 32:
+    raise ValueError("SECRET_KEY must be at least 32 characters long")
+
 password_hash = PasswordHash.recommended()
 
 
