@@ -1,33 +1,63 @@
 # Smart Expense & Budget Management System
 
-A web-based expense and budget management application built with **FastAPI, PostgreSQL, SQLAlchemy, and Streamlit**. It helps users manage their accounts, track income and expenses, organize transactions, and monitor monthly budgets.
+![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
+![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688)
+![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-FF4B4B)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791)
+![Tests](https://img.shields.io/badge/Tests-21%20Passed-success)
+![CI](https://github.com/Chaitanya0512/smart-expense-manager/actions/workflows/tests.yml/badge.svg)
+
+A full-stack personal finance management application built using **Python, FastAPI, Streamlit, PostgreSQL, and SQLAlchemy**.
+
+The application helps users manage financial accounts, track income and expenses, organize transactions, and monitor monthly budgets through an interactive dashboard.
 
 ## Features
 
-- **User Authentication:** Secure user registration and login using JWT authentication.
+- **User Authentication:** Secure registration and login using JWT authentication.
 - **Account Management:** Create and manage multiple financial accounts.
-- **Category Management:** Organize income and expenses using categories.
-- **Transaction Management:** Record and track income and expense transactions.
+- **Category Management:** Organize income and expenses using custom categories.
+- **Transaction Management:** Record, view, and track income and expense transactions.
 - **Budget Management:** Set monthly budgets for expense categories and monitor spending.
-- **Dashboard:** View financial summaries, including total income, expenses, savings, and account balances.
-- **User Data Isolation:** Ensure users can access only their own financial records.
+- **Interactive Dashboard:** View income, expenses, net savings, account balances, and budget utilization.
+- **Data Isolation:** Ensure users can access only their own financial records.
+- **Input Validation:** Validate financial data and prevent invalid transactions and budgets.
+
+## Architecture
+
+The application follows a frontend-backend-database architecture.
+
+```mermaid
+flowchart TD
+    A[User] --> B[Streamlit Frontend]
+    B --> C[FastAPI REST API]
+    C --> D[JWT Authentication]
+    C --> E[SQLAlchemy ORM]
+    E --> F[(PostgreSQL Database)]
+```
 
 ## Technology Stack
 
 | Component | Technology |
 |---|---|
+| Programming Language | Python |
 | Frontend | Streamlit |
 | Backend | FastAPI |
 | Database | PostgreSQL |
 | ORM | SQLAlchemy |
 | Authentication | JWT |
 | Password Security | pwdlib |
-| Language | Python |
+| Data Visualization | Plotly |
+| Containerization | Docker |
+| Container Orchestration | Docker Compose |
+| Automated Testing | Pytest |
+| Continuous Integration | GitHub Actions |
+| Version Control | Git and GitHub |
 
 ## Project Structure
 
 ```text
 smart-expense-manager/
+│
 ├── app/
 │   ├── api/
 │   │   └── routes/
@@ -35,30 +65,53 @@ smart-expense-manager/
 │   ├── models/
 │   ├── schemas/
 │   └── main.py
+│
 ├── frontend/
 │   ├── api.py
-│   └── dashboard.py
+│   ├── dashboard.py
+│   └── Dockerfile
+│
+├── tests/
+│   ├── conftest.py
+│   ├── test_auth.py
+│   ├── test_accounts_categories.py
+│   └── test_transactions_budgets.py
+│
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+│
 ├── .streamlit/
-│   └── config.toml
+├── Dockerfile
+├── compose.yaml
+├── .dockerignore
 ├── .env.example
-├── .gitignore
 ├── requirements.txt
+├── pytest.ini
 └── README.md
 ```
 
 ## Installation and Setup
 
+### Prerequisites
+
+- Python 3.12 or later
+- PostgreSQL
+- Git
+
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/Chaitanya0512/smart-expense-manager.git
+
 cd smart-expense-manager
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Create a virtual environment
 
 ```bash
 python3 -m venv venv
+
 source venv/bin/activate
 ```
 
@@ -70,13 +123,25 @@ pip install -r requirements.txt
 
 ### 4. Configure environment variables
 
-Create a `.env` file using the example:
+Create your environment file:
 
 ```bash
 cp .env.example .env
 ```
 
-Configure your PostgreSQL connection and generate a secure JWT secret.
+Configure the following variables:
+
+```env
+DATABASE_URL=postgresql://username:password@localhost:5432/smart_expense_db
+
+SECRET_KEY=your_secure_secret_key
+
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+```
+
+Generate a secure JWT secret instead of using the example value.
+
+Ensure PostgreSQL is running and the configured database exists.
 
 ### 5. Start the FastAPI backend
 
@@ -84,9 +149,13 @@ Configure your PostgreSQL connection and generate a secure JWT secret.
 uvicorn app.main:app --reload
 ```
 
-Backend API: `http://127.0.0.1:8000`
+Backend:
 
-Interactive API documentation: `http://127.0.0.1:8000/docs`
+`http://127.0.0.1:8000`
+
+Interactive API documentation:
+
+`http://127.0.0.1:8000/docs`
 
 ### 6. Start the Streamlit frontend
 
@@ -96,7 +165,80 @@ Open another terminal, activate the virtual environment, and run:
 streamlit run frontend/dashboard.py
 ```
 
-Frontend: `http://localhost:8501`
+Frontend:
+
+`http://localhost:8501`
+
+## Docker Setup
+
+The project includes Dockerfiles for the backend and frontend, along with Docker Compose configuration.
+
+Configure `.env.docker` with the required database connection and JWT environment variables. For a PostgreSQL database running on the host, configure the database host so the API container can reach it.
+
+Build and start the application:
+
+```bash
+docker compose up -d --build
+```
+
+Access the services:
+
+| Service | URL |
+|---|---|
+| FastAPI Backend | http://localhost:8001 |
+| FastAPI Swagger Docs | http://localhost:8001/docs |
+| Streamlit Frontend | http://localhost:8502 |
+
+Check running containers:
+
+```bash
+docker compose ps
+```
+
+Stop the containers:
+
+```bash
+docker compose down
+```
+
+## Automated Testing
+
+The project includes automated tests using **Pytest**.
+
+The test suite covers:
+
+- User registration and authentication.
+- Duplicate account and category validation.
+- Invalid financial data.
+- User data isolation.
+- Transaction creation and retrieval.
+- Budget creation and duplicate prevention.
+- Budget utilization calculations.
+
+Run the complete test suite:
+
+```bash
+python -m pytest tests/ -v
+```
+
+**Current test results: 21 passed.**
+
+## Continuous Integration
+
+GitHub Actions automatically executes the automated test suite when code is pushed to the `main` branch or a pull request targets it.
+
+The CI workflow:
+
+1. Checks out the repository.
+2. Sets up Python 3.12.
+3. Starts a PostgreSQL service.
+4. Installs project dependencies.
+5. Creates a separate test database.
+6. Executes the Pytest suite.
+
+Workflow configuration:
+
+`.github/workflows/tests.yml`
 
 ## Environment Variables
 
@@ -104,19 +246,26 @@ Frontend: `http://localhost:8501`
 |---|---|
 | `DATABASE_URL` | PostgreSQL database connection URL |
 | `SECRET_KEY` | Secret key used for JWT authentication |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT token expiration time |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT token expiration duration |
 
-## Current Project Status
+Never commit `.env` or `.env.docker` files containing credentials or secrets.
 
-- Backend API implemented.
-- PostgreSQL database integration configured.
-- JWT authentication implemented.
-- Streamlit frontend implemented.
-- Core account, category, transaction, budget, and dashboard workflows tested.
-- Deployment preparation in progress.
+## Project Status
+
+- [x] Backend REST API development
+- [x] PostgreSQL database integration
+- [x] JWT authentication
+- [x] Account and category management
+- [x] Income and expense tracking
+- [x] Monthly budget management
+- [x] Interactive Streamlit dashboard
+- [x] Docker containerization
+- [x] Automated testing (21 tests passed)
+- [x] GitHub Actions CI pipeline
 
 ## Author
 
 **Chaitanya Vardhan Telukutla**
 
-GitHub: [Chaitanya0512](https://github.com/Chaitanya0512)
+- GitHub: [Chaitanya0512](https://github.com/Chaitanya0512)
+- Project Repository: [Smart Expense & Budget Management System](https://github.com/Chaitanya0512/smart-expense-manager)
