@@ -29,7 +29,7 @@ The application follows a frontend-backend-database architecture.
 ```mermaid
 flowchart TD
     A[User] --> B[Streamlit Frontend]
-    B --> C[FastAPI REST API]
+    B --> C[FastAPI Backend]
     C --> D[JWT Authentication]
     C --> E[SQLAlchemy ORM]
     E --> F[(PostgreSQL Database)]
