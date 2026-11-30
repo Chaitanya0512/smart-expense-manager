@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.env.docker
 .streamlit/secrets.toml
 .streamlit/credentials.toml
 
