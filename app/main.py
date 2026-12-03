@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 
-from app.core.database import test_connection
+from app.core.database import Base, engine, test_connection
+import app.models
 from app.api.routes.auth import router as auth_router
 from app.api.routes.accounts import router as accounts_router
 from app.api.routes.categories import router as categories_router
@@ -13,6 +14,10 @@ app = FastAPI(
     description="Backend API for managing income, expenses and budgets",
     version="1.0.0"
 )
+
+@app.on_event("startup")
+def create_database_tables():
+    Base.metadata.create_all(bind=engine)
 
 app.include_router(auth_router)
 app.include_router(accounts_router)
