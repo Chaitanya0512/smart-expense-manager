@@ -286,6 +286,59 @@ def test_budget_summary_calculation(client):
     assert float(summary["remaining"]) == 3500.00
     assert float(summary["percentage_used"]) == 30.00
     assert summary["status"] == "within_budget"
+
+# ---------------- BUDGET ALERT TESTS ----------------
+
+def test_budget_alert_thresholds(client):
+    test_cases = [
+        ("alert50@example.com", "AlertUser50", "500", "within_budget", 50.00),
+        ("alert85@example.com", "AlertUser85", "850", "warning", 85.00),
+        ("alert105@example.com", "AlertUser105", "1050", "exceeded", 105.00),
+    ]
+
+    for email, username, expense, expected_status, expected_percentage in test_cases:
+        token = create_user_and_get_token(client, email, username)
+        headers = {"Authorization": f"Bearer {token}"}
+
+        account_id, category_id = create_account_and_category(client, token)
+
+        budget = client.post(
+            "/budgets/",
+            json={
+                "category_id": category_id,
+                "amount": "1000",
+                "budget_month": "2026-11-01"
+            },
+            headers=headers
+        )
+
+        transaction = client.post(
+            "/transactions/",
+            json={
+                "account_id": account_id,
+                "category_id": category_id,
+                "amount": expense,
+                "description": "Budget alert test",
+                "transaction_date": "2026-11-15"
+            },
+            headers=headers
+        )
+
+        assert budget.status_code == 201
+        assert transaction.status_code == 201
+
+        response = client.get(
+            "/budgets/?budget_month=2026-11-01",
+            headers=headers
+        )
+
+        assert response.status_code == 200
+
+        summary = response.json()[0]
+
+        assert summary["status"] == expected_status
+        assert float(summary["percentage_used"]) == expected_percentage
+
 # ---------------- TRANSACTION UPDATE TESTS ----------------
 
 def create_test_transaction(client, token):
@@ -459,6 +512,150 @@ def test_delete_rejects_another_users_transaction(client):
     response = client.delete(
         f"/transactions/{transaction['transaction_id']}",
         headers={"Authorization": f"Bearer {token2}"}
+    )
+
+    assert response.status_code == 404
+
+def test_update_budget(client):
+    token = create_user_and_get_token(
+        client, "budgetupdate@example.com", "BudgetUpdateUser"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    _, category_id = create_account_and_category(client, token)
+
+    budget = client.post(
+        "/budgets/",
+        json={
+            "category_id": category_id,
+            "amount": "5000.00",
+            "budget_month": "2026-12-01",
+        },
+        headers=headers,
+    ).json()
+
+    response = client.patch(
+        f"/budgets/{budget['budget_id']}",
+        json={"amount": "7500.00"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert float(response.json()["amount"]) == 7500.00
+
+
+def test_update_budget_rejects_invalid_amount(client):
+    token = create_user_and_get_token(
+        client, "budgetinvalid@example.com", "BudgetInvalidUser"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    _, category_id = create_account_and_category(client, token)
+
+    budget = client.post(
+        "/budgets/",
+        json={
+            "category_id": category_id,
+            "amount": "5000.00",
+            "budget_month": "2026-12-01",
+        },
+        headers=headers,
+    ).json()
+
+    response = client.patch(
+        f"/budgets/{budget['budget_id']}",
+        json={"amount": "-100"},
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+
+
+def test_user_cannot_update_another_users_budget(client):
+    token1 = create_user_and_get_token(
+        client, "budgetowner@example.com", "BudgetOwnerUser"
+    )
+    token2 = create_user_and_get_token(
+        client, "budgetother@example.com", "BudgetOtherUser"
+    )
+
+    headers1 = {"Authorization": f"Bearer {token1}"}
+    headers2 = {"Authorization": f"Bearer {token2}"}
+
+    _, category_id = create_account_and_category(client, token1)
+
+    budget = client.post(
+        "/budgets/",
+        json={
+            "category_id": category_id,
+            "amount": "5000.00",
+            "budget_month": "2026-12-01",
+        },
+        headers=headers1,
+    ).json()
+
+    response = client.patch(
+        f"/budgets/{budget['budget_id']}",
+        json={"amount": "9000.00"},
+        headers=headers2,
+    )
+
+    assert response.status_code == 404
+
+
+def test_delete_budget(client):
+    token = create_user_and_get_token(
+        client, "budgetdelete@example.com", "BudgetDeleteUser"
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    _, category_id = create_account_and_category(client, token)
+
+    budget = client.post(
+        "/budgets/",
+        json={
+            "category_id": category_id,
+            "amount": "5000.00",
+            "budget_month": "2026-12-01",
+        },
+        headers=headers,
+    ).json()
+
+    response = client.delete(
+        f"/budgets/{budget['budget_id']}",
+        headers=headers,
+    )
+
+    assert response.status_code == 204
+
+    get_response = client.get("/budgets/", headers=headers)
+    assert get_response.status_code == 200
+    assert get_response.json() == []
+
+
+def test_user_cannot_delete_another_users_budget(client):
+    token1 = create_user_and_get_token(
+        client, "budgetdeleteowner@example.com", "BudgetDeleteOwner"
+    )
+    token2 = create_user_and_get_token(
+        client, "budgetdeleteother@example.com", "BudgetDeleteOther"
+    )
+
+    headers1 = {"Authorization": f"Bearer {token1}"}
+    headers2 = {"Authorization": f"Bearer {token2}"}
+
+    _, category_id = create_account_and_category(client, token1)
+
+    budget = client.post(
+        "/budgets/",
+        json={
+            "category_id": category_id,
+            "amount": "5000.00",
+            "budget_month": "2026-12-01",
+        },
+        headers=headers1,
+    ).json()
+
+    response = client.delete(
+        f"/budgets/{budget['budget_id']}",
+        headers=headers2,
     )
 
     assert response.status_code == 404

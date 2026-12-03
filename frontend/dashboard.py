@@ -1,6 +1,7 @@
 import streamlit as st
 import requests
 import pandas as pd
+import plotly.express as px
 from datetime import date
 from decimal import Decimal
 
@@ -236,8 +237,29 @@ def show_analytics():
     # Select analytics period
     period = st.selectbox(
         "Select time period",
-        ["Last 6 Months", "Last 12 Months", "All Time"],
+        ["Last 6 Months", "Last 12 Months", "All Time", "Custom Range"],
     )
+
+    if period == "Custom Range":
+        date_col1, date_col2 = st.columns(2)
+
+        with date_col1:
+            custom_start_date = st.date_input(
+                "Start Date",
+                value=date.today().replace(day=1),
+                key="analytics_start_date"
+            )
+
+        with date_col2:
+            custom_end_date = st.date_input(
+                "End Date",
+                value=date.today(),
+                key="analytics_end_date"
+            )
+
+        if custom_start_date > custom_end_date:
+            st.warning("Start date cannot be later than end date.")
+            return
 
     # Fetch transactions and categories
     transactions = api_request("GET", "/transactions/")
@@ -299,6 +321,12 @@ def show_analytics():
         start_date = today - pd.DateOffset(months=12)
         df = df[df["Date"] >= start_date]
 
+    elif period == "Custom Range":
+        df = df[
+            (df["Date"] >= pd.Timestamp(custom_start_date)) &
+            (df["Date"] <= pd.Timestamp(custom_end_date))
+        ]
+
     if df.empty:
         st.info("No transactions found in this period.")
         return
@@ -310,7 +338,7 @@ def show_analytics():
     monthly_data = df.copy()
 
     monthly_data["Month"] = (
-        monthly_data["Date"].dt.to_period("M").astype(str)
+        monthly_data["Date"].dt.to_period("M")
     )
 
     monthly_summary = (
@@ -332,12 +360,90 @@ def show_analytics():
         }
     )
 
-    st.bar_chart(
-        monthly_summary[["Income", "Expenses"]],
-        color=["#16A34A", "#DC2626"],
-        height=350,
-        stack=False,
+    # Convert month labels into a readable format
+    monthly_summary.index = monthly_summary.index.strftime("%b %Y")
+
+    # ---------------- PLOTLY INCOME VS EXPENSES ----------------
+
+    chart_data = monthly_summary[
+        ["Income", "Expenses"]
+    ].reset_index()
+
+    fig = px.bar(
+        chart_data,
+        x="Month",
+        y=["Income", "Expenses"],
+        barmode="group",
+        color_discrete_map={
+            "Income": "#16A34A",
+            "Expenses": "#DC2626",
+        },
+        labels={
+            "Month": "Month",
+            "value": "Amount (₹)",
+            "variable": "Transaction Type",
+        },
+        title="Monthly Income vs Expenses",
+        text_auto=False,
     )
+
+    fig.update_layout(
+        height=420,
+        template="plotly_white",
+        plot_bgcolor="#F8FAFC",
+        paper_bgcolor="#F8FAFC",
+        font=dict(
+            family="Arial",
+            color="#172554",
+        ),
+        xaxis=dict(
+            title="Month",
+            tickangle=0,
+            type="category",
+        ),
+        yaxis=dict(
+            title="Amount (₹)",
+            tickformat=",.0f",
+            rangemode="tozero",
+        ),
+        legend_title_text="",
+        margin=dict(l=30, r=30, t=70, b=40),
+        hovermode="x unified",
+    )
+
+    fig.update_traces(
+        texttemplate="₹%{y:,.0f}",
+        textposition="outside",
+        cliponaxis=False,
+    )
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True,
+    )
+
+    # ---------------- MONTHLY SAVINGS TREND ----------------
+
+    st.divider()
+    st.subheader("Monthly Savings Trend")
+
+    monthly_summary["Savings"] = (
+        monthly_summary["Income"] - monthly_summary["Expenses"]
+    )
+
+    if len(monthly_summary) >= 2:
+        st.line_chart(
+            monthly_summary["Savings"],
+            color="#2563EB",
+            height=300,
+        )
+    elif len(monthly_summary) == 1:
+        st.info(
+            "You currently have transaction data for only one month. "
+            "Add transactions in other months to see your savings trend."
+        )
+    else:
+        st.info("No savings data available for this period.")
 
     # ---------------- CATEGORY-WISE EXPENSES ----------------
 
@@ -373,6 +479,98 @@ def show_analytics():
 
     else:
         st.info("No expenses recorded in this period.")
+
+    # ---------------- DAILY SPENDING TREND ----------------
+
+    st.divider()
+    st.subheader("📅 Daily Spending Trend")
+
+    daily_expenses = df[df["Type"] == "expense"].copy()
+
+    if not daily_expenses.empty:
+
+        daily_summary = (
+            daily_expenses.groupby(
+                daily_expenses["Date"].dt.date
+            )["Amount"]
+            .sum()
+            .reset_index()
+        )
+
+        daily_summary.columns = ["Date", "Expenses"]
+
+        daily_summary["Date"] = pd.to_datetime(
+            daily_summary["Date"]
+        ).dt.strftime("%d %b %Y")
+
+        if len(daily_summary) == 1:
+            daily_fig = px.bar(
+                daily_summary,
+                x="Date",
+                y="Expenses",
+                title="Daily Expenses",
+                text_auto=",.2f",
+                labels={
+                    "Date": "Date",
+                    "Expenses": "Amount (₹)",
+                },
+            )
+            daily_fig.update_traces(
+                marker_color="#2563EB",
+                hovertemplate=(
+                    "%{x}<br>"
+                    "Expenses: ₹%{y:,.2f}"
+                    "<extra></extra>"
+                ),
+            )
+        else:
+            daily_fig = px.line(
+                daily_summary,
+                x="Date",
+                y="Expenses",
+                markers=True,
+                title="Daily Expenses",
+                labels={
+                    "Date": "Date",
+                    "Expenses": "Amount (₹)",
+                },
+            )
+            daily_fig.update_traces(
+                line=dict(color="#2563EB", width=3),
+                marker=dict(size=7),
+                hovertemplate=(
+                    "%{x}<br>"
+                    "Expenses: ₹%{y:,.2f}"
+                    "<extra></extra>"
+                ),
+            )
+
+        daily_fig.update_layout(
+            height=380,
+            template="plotly_white",
+            plot_bgcolor="#F8FAFC",
+            paper_bgcolor="#F8FAFC",
+            font=dict(
+                family="Arial",
+                color="#172554",
+            ),
+            xaxis_title="Date",
+            yaxis_title="Amount (₹)",
+            yaxis=dict(
+                tickformat=",.0f",
+                rangemode="tozero",
+            ),
+            hovermode="x unified",
+            margin=dict(l=30, r=30, t=70, b=40),
+        )
+
+        st.plotly_chart(
+            daily_fig,
+            use_container_width=True,
+        )
+
+    else:
+        st.info("No daily expenses available for this period.")
 
     # ---------------- MONTHLY EXPENSE TREND ----------------
 
@@ -449,56 +647,60 @@ def show_dashboard(profile):
     # ---------------- SUMMARY CARDS ----------------
 
     st.subheader("Financial Overview")
+    st.caption("A snapshot of your overall financial position.")
 
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
         st.metric(
-            label="Total Balance",
+            label="💰 Total Balance",
             value=format_currency(summary["total_balance"]),
+            help="Combined current balance across all your accounts."
         )
 
     with col2:
         st.metric(
-            label="Total Income",
+            label="📈 Total Income",
             value=format_currency(summary["total_income"]),
+            help="Total income recorded for the selected dashboard period."
         )
 
     with col3:
         st.metric(
-            label="Total Expenses",
+            label="📉 Total Expenses",
             value=format_currency(summary["total_expenses"]),
+            help="Total expenses recorded for the selected dashboard period."
         )
 
     with col4:
         st.metric(
-            label="Net Savings",
+            label="💎 Net Savings",
             value=format_currency(summary["net_savings"]),
-            delta=format_currency(summary["net_savings"]),
+            help="Total income minus total expenses."
         )
 
     st.divider()
 
     # ---------------- ACCOUNT BALANCES ----------------
 
-    st.subheader("Your Accounts")
+    st.subheader("🏦 Your Accounts")
+    st.caption("Track the current balance of each account.")
 
     accounts = summary.get("accounts", [])
 
     if accounts:
-        account_columns = st.columns(min(len(accounts), 3))
+        account_columns = st.columns(3)
 
         for index, account in enumerate(accounts):
-            with account_columns[index % len(account_columns)]:
-                st.markdown(f"**{account['account_name']}**")
-                st.metric(
-                    label="Current Balance",
-                    value=format_currency(account["current_balance"]),
-                )
-                st.caption(
-                    f"Initial balance: "
-                    f"{format_currency(account['initial_balance'])}"
-                )
+            with account_columns[index % 3]:
+                with st.container(border=True):
+                    st.markdown(f"**🏦 {account['account_name']}**")
+
+                    st.metric(
+                        label="Current Balance",
+                        value=format_currency(account["current_balance"]),
+                    )
+
     else:
         st.info(
             "You haven't created any accounts yet. "
@@ -506,6 +708,267 @@ def show_dashboard(profile):
         )
 
     st.divider()
+
+    # ---------------- RECENT TRANSACTIONS ----------------
+
+    st.subheader("📋 Recent Transactions")
+
+    transactions = api_request("GET", "/transactions/")
+    categories = api_request("GET", "/categories/")
+
+    if transactions is None or categories is None:
+        st.warning("Unable to load recent transactions.")
+
+    elif not transactions:
+        st.info("No transactions recorded yet.")
+
+    else:
+        category_lookup = {
+            category["category_id"]: category
+            for category in categories
+        }
+
+        account_lookup = {
+            account["account_id"]: account["account_name"]
+            for account in accounts
+        }
+
+        recent_rows = []
+
+        for transaction in transactions:
+            category = category_lookup.get(
+                transaction["category_id"]
+            )
+
+            if category is None:
+                continue
+
+            transaction_type = category["type"].capitalize()
+            amount = Decimal(str(transaction["amount"]))
+
+            formatted_amount = format_currency(amount)
+
+            if transaction_type == "Expense":
+                formatted_amount = f"-{formatted_amount}"
+            else:
+                formatted_amount = f"+{formatted_amount}"
+
+            recent_rows.append({
+                "Date": transaction["transaction_date"],
+                "Description": transaction["description"] or "-",
+                "Category": category["name"],
+                "Account": account_lookup.get(
+                    transaction["account_id"],
+                    "Unknown"
+                ),
+                "Type": transaction_type,
+                "Amount": formatted_amount
+            })
+
+        recent_rows.sort(
+            key=lambda row: row["Date"],
+            reverse=True
+        )
+
+        if recent_rows:
+            recent_df = pd.DataFrame(recent_rows[:5])
+
+            st.dataframe(
+                recent_df,
+                use_container_width=True,
+                hide_index=True
+            )
+        else:
+            st.info("No recent transactions available.")
+
+    st.divider()
+
+    # ---------------- MONTHLY FINANCIAL INSIGHTS ----------------
+
+    st.subheader("📊 Monthly Financial Insights")
+    st.caption("A snapshot of your financial activity this month.")
+
+    if transactions is None or categories is None:
+        st.warning("Unable to calculate monthly insights.")
+
+    else:
+        category_lookup = {
+            category["category_id"]: category
+            for category in categories
+        }
+
+        current_month = date.today().month
+        current_year = date.today().year
+
+        monthly_income = Decimal("0")
+        monthly_expenses = Decimal("0")
+        category_expenses = {}
+
+        for transaction in transactions:
+            transaction_date = date.fromisoformat(
+                str(transaction["transaction_date"])
+            )
+
+            if (
+                transaction_date.month != current_month
+                or transaction_date.year != current_year
+            ):
+                continue
+
+            category = category_lookup.get(
+                transaction["category_id"]
+            )
+
+            if category is None:
+                continue
+
+            amount = Decimal(str(transaction["amount"]))
+
+            if category["type"] == "income":
+                monthly_income += amount
+
+            elif category["type"] == "expense":
+                monthly_expenses += amount
+
+                category_name = category["name"]
+                category_expenses[category_name] = (
+                    category_expenses.get(
+                        category_name,
+                        Decimal("0")
+                    ) + amount
+                )
+
+        monthly_savings = monthly_income - monthly_expenses
+
+        savings_rate = (
+            (monthly_savings / monthly_income) * Decimal("100")
+            if monthly_income > 0
+            else Decimal("0")
+        )
+
+        highest_category = (
+            max(category_expenses, key=category_expenses.get)
+            if category_expenses
+            else "No expenses yet"
+        )
+
+        insight_col1, insight_col2, insight_col3, insight_col4 = st.columns(4)
+
+        with insight_col1:
+            st.metric(
+                "💰 Monthly Income",
+                format_currency(monthly_income)
+            )
+
+        with insight_col2:
+            st.metric(
+                "💸 Monthly Expenses",
+                format_currency(monthly_expenses)
+            )
+
+        with insight_col3:
+            st.metric(
+                "📈 Savings Rate",
+                f"{savings_rate:.1f}%"
+            )
+
+        with insight_col4:
+            st.metric(
+                "🏷️ Top Spending Category",
+                highest_category
+            )
+
+    # ---------------- RECENT SPENDING HIGHLIGHTS ----------------
+
+    st.divider()
+    st.subheader("💡 Recent Spending Highlights")
+    st.caption("A closer look at your spending this month.")
+
+    if transactions is not None and categories is not None:
+
+        today = date.today()
+
+        category_lookup = {
+            category["category_id"]: category
+            for category in categories
+        }
+
+        monthly_expenses = []
+        monthly_transaction_count = 0
+
+        for transaction in transactions:
+
+            transaction_date = date.fromisoformat(
+                str(transaction["transaction_date"])
+            )
+
+            if (
+                transaction_date.month != today.month
+                or transaction_date.year != today.year
+            ):
+                continue
+
+            monthly_transaction_count += 1
+
+            category = category_lookup.get(
+                transaction["category_id"]
+            )
+
+            if category and category["type"] == "expense":
+
+                monthly_expenses.append({
+                    "amount": Decimal(str(transaction["amount"])),
+                    "description": transaction["description"] or "Expense",
+                    "category": category["name"],
+                })
+
+        total_monthly_expenses = sum(
+            (item["amount"] for item in monthly_expenses),
+            Decimal("0")
+        )
+
+        average_daily_spending = (
+            total_monthly_expenses / Decimal(str(today.day))
+        )
+
+        highest_expense = (
+            max(monthly_expenses, key=lambda item: item["amount"])
+            if monthly_expenses
+            else None
+        )
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            st.metric(
+                "🔥 Highest Expense",
+                format_currency(
+                    highest_expense["amount"]
+                    if highest_expense
+                    else Decimal("0")
+                )
+            )
+
+            if highest_expense:
+                st.caption(
+                    f"{highest_expense['description']} "
+                    f"({highest_expense['category']})"
+                )
+
+        with col2:
+            st.metric(
+                "📅 Average Daily Spending",
+                format_currency(average_daily_spending)
+            )
+
+        with col3:
+            st.metric(
+                "🧾 Transactions This Month",
+                monthly_transaction_count
+            )
+
+    else:
+        st.warning("Unable to calculate spending highlights.")
 
     # ---------------- QUICK INFORMATION ----------------
 
@@ -542,12 +1005,159 @@ def show_dashboard(profile):
 
     show_analytics()
 
+    # ---------------- BUDGET INSIGHTS ----------------
+
+    st.divider()
+
+    st.subheader("🎯 Budget Insights")
+    st.caption("Monitor your spending against this month's budgets.")
+
+    dashboard_budgets = api_request(
+        "GET",
+        "/budgets/",
+        params={
+            "budget_month": date.today().replace(day=1).isoformat()
+        }
+    )
+
+    if dashboard_budgets is None:
+        st.warning("Unable to load budget insights.")
+
+    elif not dashboard_budgets:
+        st.info(
+            "No budgets created for this month yet. "
+            "Visit the Budgets page to set your monthly limits."
+        )
+
+    else:
+        total_budget = sum(
+            (
+                Decimal(str(budget["amount"]))
+                for budget in dashboard_budgets
+            ),
+            Decimal("0.00")
+        )
+
+        total_spent = sum(
+            (
+                Decimal(str(budget["spent"]))
+                for budget in dashboard_budgets
+            ),
+            Decimal("0.00")
+        )
+
+        remaining_budget = total_budget - total_spent
+
+        # Additional budget statistics
+        active_budget_count = len(dashboard_budgets)
+
+        budget_utilization = (
+            (total_spent / total_budget) * Decimal("100")
+            if total_budget > 0
+            else Decimal("0")
+        )
+
+        at_risk_count = sum(
+            1 for budget in dashboard_budgets
+            if budget["status"] in ["warning", "exceeded"]
+        )
+
+        st.markdown("**Budget Performance**")
+
+        stat_col1, stat_col2, stat_col3 = st.columns(3)
+
+        stat_col1.metric(
+            "📁 Active Budgets",
+            active_budget_count
+        )
+
+        stat_col2.metric(
+            "📊 Budget Utilization",
+            f"{budget_utilization:.1f}%"
+        )
+
+        stat_col3.metric(
+            "⚠️ At-Risk Budgets",
+            at_risk_count
+        )
+
+        st.divider()
+
+        budget_col1, budget_col2, budget_col3 = st.columns(3)
+
+        with budget_col1:
+            st.metric(
+                "💰 Total Budget",
+                format_currency(total_budget)
+            )
+
+        with budget_col2:
+            st.metric(
+                "💸 Total Spent",
+                format_currency(total_spent)
+            )
+
+        with budget_col3:
+            st.metric(
+                "📊 Remaining",
+                format_currency(remaining_budget),
+                delta=(
+                    "Overspent"
+                    if remaining_budget < 0
+                    else None
+                ),
+                delta_color="inverse"
+            )
+
+        warning_budgets = [
+            budget for budget in dashboard_budgets
+            if budget["status"] == "warning"
+        ]
+
+        exceeded_budgets = [
+            budget for budget in dashboard_budgets
+            if budget["status"] == "exceeded"
+        ]
+
+        if exceeded_budgets:
+            st.error(
+                f"⚠️ You have exceeded "
+                f"{len(exceeded_budgets)} budget(s)."
+            )
+
+        if warning_budgets:
+            st.warning(
+                f"⚠️ {len(warning_budgets)} budget(s) "
+                f"are approaching their limits."
+            )
+
+        st.markdown("**Category Budget Progress**")
+
+        for budget in dashboard_budgets:
+            percentage = Decimal(
+                str(budget["percentage_used"])
+            )
+
+            st.write(
+                f"**{budget['category_name']}** — "
+                f"{percentage:.1f}% used"
+            )
+
+            st.progress(
+                min(max(float(percentage) / 100, 0), 1)
+            )
+
 # ---------------- ACCOUNTS PAGE ----------------
 
 def show_accounts():
 
     st.title("💳 Accounts")
     st.caption("Manage your bank accounts, wallets and savings.")
+
+    # Display success message after rerun
+    if "account_success" in st.session_state:
+        st.success(st.session_state["account_success"])
+        del st.session_state["account_success"]
 
     # Fetch account information
     accounts = api_request("GET", "/accounts/")
@@ -597,17 +1207,18 @@ def show_accounts():
     else:
         st.info("You haven't created any accounts yet.")
 
-    st.divider()
-
     # ---------------- CREATE ACCOUNT ----------------
 
     st.subheader("➕ Add New Account")
 
-    with st.form("create_account_form"):
+    form_version = st.session_state.get("account_form_version", 0)
+
+    with st.form(f"create_account_form_{form_version}"):
 
         account_name = st.text_input(
             "Account Name",
-            placeholder="Example: Savings Account"
+            placeholder="Example: Savings Account",
+            key=f"account_name_{form_version}"
         )
 
         initial_balance = st.number_input(
@@ -615,7 +1226,8 @@ def show_accounts():
             min_value=0.0,
             value=0.0,
             step=100.0,
-            format="%.2f"
+            format="%.2f",
+            key=f"initial_balance_{form_version}"
         )
 
         submitted = st.form_submit_button(
@@ -643,11 +1255,142 @@ def show_accounts():
                 )
 
                 if result is not None:
-                    st.success(
-                        f"Account '{result['account_name']}' "
-                        "created successfully!"
+                    st.session_state["account_success"] = (
+                        f"Account '{result['account_name']}' created successfully!"
+                    )
+                    st.session_state["account_form_version"] = (
+                        st.session_state.get("account_form_version", 0) + 1
                     )
                     st.rerun()
+
+    # ---------------- EDIT ACCOUNT ----------------
+
+    st.divider()
+    st.subheader("✏️ Edit Account")
+
+
+    if accounts:
+        account_lookup = {
+            account["account_id"]: account["account_name"]
+            for account in accounts
+        }
+
+        selected_account_id = st.selectbox(
+            "Select Account to Edit",
+            options=list(account_lookup.keys()),
+            format_func=lambda account_id: account_lookup[account_id],
+            index=None,
+            placeholder="Select an account",
+            key="edit_account_select"
+        )
+
+        if selected_account_id is not None:
+            selected_account = next(
+                account for account in accounts
+                if account["account_id"] == selected_account_id
+            )
+
+            edit_version = st.session_state.get("edit_form_version", 0)
+
+            with st.form(
+                f"edit_account_form_{selected_account_id}_{edit_version}"
+            ):
+                updated_name = st.text_input(
+                    "Account Name",
+                    value=selected_account["account_name"],
+                    key=f"edit_account_name_{selected_account_id}_{edit_version}"
+                )
+
+                updated_balance = st.number_input(
+                    "Initial Balance (₹)",
+                    min_value=0.0,
+                    value=float(selected_account["initial_balance"]),
+                    step=100.0,
+                    format="%.2f",
+                    key=f"edit_account_balance_{selected_account_id}_{edit_version}"
+                )
+
+                update_submitted = st.form_submit_button(
+                    "Update Account",
+                    use_container_width=True
+                )
+
+                if update_submitted:
+                    if len(updated_name.strip()) < 2:
+                        st.warning(
+                            "Account name must contain at least 2 characters."
+                        )
+                    else:
+                        result = api_request(
+                            "PATCH",
+                            f"/accounts/{selected_account_id}",
+                            json={
+                                "account_name": updated_name.strip(),
+                                "initial_balance": updated_balance
+                            }
+                        )
+
+                        if result is not None:
+                            st.session_state["account_success"] = (
+                                f"Account '{result['account_name']}' updated successfully!"
+                            )
+                            st.session_state["edit_form_version"] = (
+                                st.session_state.get("edit_form_version", 0) + 1
+                            )
+                            st.rerun()
+    else:
+        st.info("Create an account before trying to edit it.")
+
+    # ---------------- DELETE ACCOUNT ----------------
+
+    st.divider()
+    st.subheader("🗑️ Delete Account")
+
+    if accounts:
+        delete_account_id = st.selectbox(
+            "Select Account to Delete",
+            options=[account["account_id"] for account in accounts],
+            format_func=lambda account_id: next(
+                account["account_name"]
+                for account in accounts
+                if account["account_id"] == account_id
+            ),
+            index=None,
+            placeholder="Select an account",
+            key="delete_account_select"
+        )
+
+        if delete_account_id is not None:
+            delete_version = st.session_state.get("delete_version", 0)
+
+            confirm_delete = st.checkbox(
+                "I confirm that I want to delete this account.",
+                key=f"confirm_delete_account_{delete_version}"
+            )
+
+        if delete_account_id is not None and st.button(
+            "Delete Account",
+            type="primary"
+        ):
+            if not confirm_delete:
+                st.warning("Please confirm before deleting the account.")
+            else:
+                result = api_request(
+                    "DELETE",
+                    f"/accounts/{delete_account_id}"
+                )
+
+                if result is not None:
+                    st.session_state["account_success"] = (
+                        "Account deleted successfully!"
+                    )
+                    st.session_state["delete_version"] = (
+                        st.session_state.get("delete_version", 0) + 1
+                    )
+                    st.rerun()
+    else:
+        st.info("No accounts available to delete.")
+
 
 # ---------------- CATEGORIES PAGE ----------------
 
@@ -886,6 +1629,7 @@ def show_transactions():
 
     # Filters
     filter_col1, filter_col2 = st.columns(2)
+    filter_col3, filter_col4 = st.columns(2)
 
     with filter_col1:
         selected_filter = st.selectbox(
@@ -899,7 +1643,30 @@ def show_transactions():
             ["All"] + list(account_lookup.values()),
         )
 
+    with filter_col3:
+        start_date = st.date_input(
+            "From Date",
+            value=date.today().replace(day=1),
+            key="transaction_start_date"
+        )
+
+    with filter_col4:
+        end_date = st.date_input(
+            "To Date",
+            value=date.today(),
+            key="transaction_end_date"
+        )
+
+    search_query = st.text_input(
+        "Search Transactions",
+        placeholder="Search description or category...",
+    )
+
     filtered_transactions = []
+
+    if start_date > end_date:
+        st.warning("Start date cannot be later than end date.")
+        return
 
     for transaction in transactions:
 
@@ -927,7 +1694,29 @@ def show_transactions():
         ):
             continue
 
+        search_text = search_query.strip().lower()
+
+        description = transaction["description"] or ""
+
+        if search_text and (
+            search_text not in description.lower()
+            and search_text not in category["name"].lower()
+        ):
+            continue
+
+        # Apply date filter before adding the transaction
+        transaction_date = date.fromisoformat(
+            transaction["transaction_date"]
+        )
+
+        if transaction_date < start_date or transaction_date > end_date:
+            continue
+
         filtered_transactions.append({
+            "transaction_id": transaction["transaction_id"],
+            "category_id": transaction["category_id"],
+            "account_id": transaction["account_id"],
+            "original_amount": str(transaction["amount"]),
             "Date": transaction["transaction_date"],
             "Category": category["name"],
             "Account": account_name,
@@ -938,7 +1727,28 @@ def show_transactions():
 
     if filtered_transactions:
 
-        df = pd.DataFrame(filtered_transactions)
+        export_df = pd.DataFrame(filtered_transactions).drop(
+            columns=[
+                "transaction_id",
+                "category_id",
+                "account_id",
+                "original_amount"
+            ]
+        )
+
+        csv_data = export_df.to_csv(index=False).encode("utf-8-sig")
+
+        st.download_button(
+            label="📥 Download Transactions as CSV",
+            data=csv_data,
+            file_name=f"transactions_{date.today().isoformat()}.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+        df = pd.DataFrame(filtered_transactions).drop(
+            columns=["transaction_id", "category_id", "account_id", "original_amount"]
+        )
 
         st.dataframe(
             df,
@@ -962,6 +1772,141 @@ def show_transactions():
 
         col1.metric("Filtered Income", format_currency(total_income))
         col2.metric("Filtered Expenses", format_currency(total_expenses))
+        st.divider()
+        st.subheader("✏️ Edit Transaction")
+
+        transaction_options = {
+            (
+                f"#{row['transaction_id']} | "
+                f"{row['Date']} | "
+                f"{row['Category']} | "
+                f"₹{row['Amount (₹)']:,.2f}"
+            ): row
+            for row in filtered_transactions
+        }
+
+        selected_transaction_label = st.selectbox(
+            "Select a transaction to edit",
+            list(transaction_options.keys()),
+            key="edit_transaction_select"
+        )
+
+        selected_transaction = transaction_options[
+            selected_transaction_label
+        ]
+
+        with st.form("edit_transaction_form"):
+            edit_col1, edit_col2 = st.columns(2)
+
+            with edit_col1:
+                edit_amount = st.text_input(
+                    "Amount (₹)",
+                    value=selected_transaction["original_amount"],
+                    key=f"edit_amount_{selected_transaction['transaction_id']}"
+                )
+
+                edit_account = st.selectbox(
+                    "Account",
+                    list(account_lookup.keys()),
+                    index=list(account_lookup.keys()).index(selected_transaction["account_id"]),
+                    format_func=lambda account_id: account_lookup[account_id],
+                    key=f"edit_account_{selected_transaction['transaction_id']}"
+                )
+
+            with edit_col2:
+                edit_date = st.date_input(
+                    "Transaction Date",
+                    value=date.fromisoformat(selected_transaction["Date"]),
+                    key=f"edit_date_{selected_transaction['transaction_id']}"
+                )
+
+                edit_description = st.text_input(
+                    "Description",
+                    value=selected_transaction["Description"]
+                    if selected_transaction["Description"] != "-"
+                    else "",
+                    key=f"edit_description_{selected_transaction['transaction_id']}"
+                )
+
+            edit_category_options = {
+                category["name"]: category["category_id"]
+                for category in categories
+                if category["type"].capitalize()
+                == selected_transaction["Type"]
+            }
+
+            current_category_name = selected_transaction["Category"]
+
+            edit_category = st.selectbox(
+                "Category",
+                list(edit_category_options.keys()),
+                index=list(edit_category_options.keys()).index(current_category_name),
+                key=f"edit_category_{selected_transaction['transaction_id']}"
+            )
+
+            update_transaction = st.form_submit_button(
+                "Update Transaction",
+                use_container_width=True
+            )
+
+            if update_transaction:
+                try:
+                    new_amount = Decimal(edit_amount.strip())
+
+                    if not new_amount.is_finite() or new_amount <= 0:
+                        st.error("Enter a valid amount greater than zero.")
+
+                    elif new_amount.as_tuple().exponent < -2:
+                        st.error("Maximum 2 decimal places are allowed.")
+
+                    elif new_amount >= Decimal("10000000000"):
+                        st.error("Amount exceeds the allowed limit.")
+
+                    else:
+                        result = api_request(
+                            "PATCH",
+                            f"/transactions/{selected_transaction['transaction_id']}",
+                            json={
+                                "amount": str(new_amount),
+                                "account_id": edit_account,
+                                "category_id": edit_category_options[edit_category],
+                                "description": edit_description.strip() or None,
+                                "transaction_date": edit_date.isoformat()
+                            }
+                        )
+
+                        if result is not None:
+                            st.session_state["transaction_success"] = (
+                                "Transaction updated successfully!"
+                            )
+                            st.rerun()
+
+                except Exception:
+                    st.error("Please enter a valid transaction amount.")
+        st.divider()
+
+        with st.popover("🗑️ Delete Selected Transaction"):
+            st.warning(
+                f"Are you sure you want to delete transaction "
+                f"#{selected_transaction['transaction_id']}?"
+            )
+
+            if st.button(
+                "Confirm Delete",
+                key=f"delete_transaction_{selected_transaction['transaction_id']}",
+                type="primary",
+                use_container_width=True
+            ):
+                result = api_request(
+                    "DELETE",
+                    f"/transactions/{selected_transaction['transaction_id']}"
+                )
+
+                if result is None:
+                    st.session_state["transaction_success"] = (
+                        "Transaction deleted successfully!"
+                    )
+                    st.rerun()
 
     else:
         st.info("No transactions found for the selected filters.")
@@ -978,9 +1923,24 @@ def show_budgets():
         st.success(st.session_state["budget_success"])
         del st.session_state["budget_success"]
 
-    # Fetch categories and existing budgets
+    # Fetch categories
     categories = api_request("GET", "/categories/")
-    budgets = api_request("GET", "/budgets/")
+
+    # Select the month to display
+    selected_month = st.date_input(
+        "Filter budgets by month",
+        value=date.today().replace(day=1),
+        key="budget_filter_month"
+    )
+
+    # Fetch budgets for the selected month
+    budgets = api_request(
+        "GET",
+        "/budgets/",
+        params={
+            "budget_month": selected_month.replace(day=1).isoformat()
+        }
+    )
 
     if categories is None or budgets is None:
         st.error("Unable to load budget information.")
@@ -1101,6 +2061,80 @@ def show_budgets():
                         f"Within budget. "
                         f"Remaining: {format_currency(remaining)}"
                     )
+
+                # ---------------- EDIT BUDGET ----------------
+
+                with st.expander("✏️ Edit Budget"):
+
+                    with st.form(f"edit_budget_{budget['budget_id']}"):
+
+                        updated_amount = st.text_input(
+                            "New Monthly Budget Amount (₹)",
+                            value=str(budget["amount"])
+                        )
+
+                        update_submitted = st.form_submit_button(
+                            "Update Budget",
+                            use_container_width=True
+                        )
+
+                        if update_submitted:
+
+                            try:
+                                new_amount = Decimal(updated_amount.strip())
+
+                                if not new_amount.is_finite() or new_amount <= 0:
+                                    st.error("Enter a valid amount greater than zero.")
+
+                                elif new_amount.as_tuple().exponent < -2:
+                                    st.error("Maximum 2 decimal places are allowed.")
+
+                                elif new_amount >= Decimal("10000000000"):
+                                    st.error("Budget amount exceeds the allowed limit.")
+
+                                else:
+                                    result = api_request(
+                                        "PATCH",
+                                        f"/budgets/{budget['budget_id']}",
+                                        json={
+                                            "amount": str(new_amount)
+                                        }
+                                    )
+
+                                    if result is not None:
+                                        st.session_state["budget_success"] = (
+                                            "Budget updated successfully!"
+                                        )
+                                        st.rerun()
+
+                            except Exception:
+                                st.error("Please enter a valid budget amount.")
+
+                # ---------------- DELETE BUDGET ----------------
+
+                with st.popover("🗑️ Delete Budget"):
+
+                    st.warning(
+                        f"Are you sure you want to delete the "
+                        f"{budget['category_name']} budget?"
+                    )
+
+                    if st.button(
+                        "Confirm Delete",
+                        key=f"delete_budget_{budget['budget_id']}",
+                        type="primary"
+                    ):
+
+                        result = api_request(
+                            "DELETE",
+                            f"/budgets/{budget['budget_id']}"
+                        )
+
+                        if result is None:
+                            st.session_state["budget_success"] = (
+                                "Budget deleted successfully!"
+                            )
+                            st.rerun()
 
     else:
         st.info(

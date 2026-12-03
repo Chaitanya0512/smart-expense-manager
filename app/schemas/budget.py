@@ -36,3 +36,10 @@ class BudgetSummary(BaseModel):
     percentage_used: Decimal
     status: Literal["within_budget", "warning", "exceeded"]
     budget_month: date
+
+class BudgetUpdate(BaseModel):
+    amount: Decimal = Field(
+        gt=0,
+        max_digits=12,
+        decimal_places=2
+    )

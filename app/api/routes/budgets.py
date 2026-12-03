@@ -11,7 +11,13 @@ from app.models.budget import Budget
 from app.models.category import Category
 from app.models.transaction import Transaction
 from app.models.user import User
-from app.schemas.budget import BudgetCreate, BudgetResponse, BudgetSummary
+from app.schemas.budget import (
+    BudgetCreate,
+    BudgetResponse,
+    BudgetSummary,
+    BudgetUpdate,
+)
+
 
 router = APIRouter(prefix="/budgets", tags=["Budgets"])
 
@@ -161,3 +167,59 @@ def get_budgets(
         )
 
     return summaries
+
+@router.patch("/{budget_id}", response_model=BudgetResponse)
+def update_budget(
+    budget_id: int,
+    budget_data: BudgetUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    budget = db.scalar(
+        select(Budget).where(
+            Budget.budget_id == budget_id,
+            Budget.user_id == current_user.user_id,
+        )
+    )
+
+    if not budget:
+        raise HTTPException(
+            status_code=404,
+            detail="Budget not found",
+        )
+
+    budget.amount = budget_data.amount
+
+    try:
+        db.commit()
+        db.refresh(budget)
+    except Exception:
+        db.rollback()
+        raise
+
+    return budget
+
+
+@router.delete("/{budget_id}", status_code=204)
+def delete_budget(
+    budget_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    budget = db.scalar(
+        select(Budget).where(
+            Budget.budget_id == budget_id,
+            Budget.user_id == current_user.user_id,
+        )
+    )
+
+    if not budget:
+        raise HTTPException(
+            status_code=404,
+            detail="Budget not found",
+        )
+
+    db.delete(budget)
+    db.commit()
+
+    return None

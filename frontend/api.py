@@ -57,7 +57,7 @@ def api_request(method: str, endpoint: str, **kwargs):
         response.raise_for_status()
 
         if response.status_code == 204:
-            return None
+            return {}
 
         return response.json()
 
