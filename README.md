@@ -4,7 +4,7 @@
 ![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688)
 ![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-FF4B4B)
 ![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791)
-![Tests](https://img.shields.io/badge/Tests-21%20Passed-success)
+![Tests](https://img.shields.io/badge/Tests-51%20Passed-success)
 ![CI](https://github.com/Chaitanya0512/smart-expense-manager/actions/workflows/tests.yml/badge.svg)
 
 A full-stack personal finance management application built using **Python, FastAPI, Streamlit, PostgreSQL, and SQLAlchemy**.
@@ -21,6 +21,29 @@ The application helps users manage financial accounts, track income and expenses
 - **Interactive Dashboard:** View income, expenses, net savings, account balances, and budget utilization.
 - **Data Isolation:** Ensure users can access only their own financial records.
 - **Input Validation:** Validate financial data and prevent invalid transactions and budgets.
+
+## Dashboard Screenshots
+
+### 1. Dashboard Overview
+![Dashboard Overview](assets/screenshots/01-dashboard-overview.png)
+
+### 2. Account Balances
+![Account Balances](assets/screenshots/02-account-balances.png)
+
+### 3. Monthly Financial Insights
+![Monthly Financial Insights](assets/screenshots/03-monthly-financial-insights.png)
+
+### 4. Financial Analytics
+![Financial Analytics](assets/screenshots/04-financial-analytics.png)
+
+### 5. Category-wise Expenses
+![Category-wise Expenses](assets/screenshots/05-category-wise-expenses.png)
+
+### 6. Daily Spending Trend
+![Daily Spending Trend](assets/screenshots/06-daily-spending-trend.png)
+
+### 7. Budget Insights
+![Budget Insights](assets/screenshots/07-budget-insights.png)
 
 ## Architecture
 
@@ -221,7 +244,7 @@ Run the complete test suite:
 python -m pytest tests/ -v
 ```
 
-**Current test results: 21 passed.**
+**Current test results: 51 passed.**
 
 ## Continuous Integration
 
@@ -260,7 +283,7 @@ Never commit `.env` or `.env.docker` files containing credentials or secrets.
 - [x] Monthly budget management
 - [x] Interactive Streamlit dashboard
 - [x] Docker containerization
-- [x] Automated testing (21 tests passed)
+- [x] Automated testing (51 tests passed)
 - [x] GitHub Actions CI pipeline
 
 ## Author
