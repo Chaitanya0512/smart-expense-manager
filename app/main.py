@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 
 from app.core.database import Base, engine, test_connection
@@ -9,15 +11,21 @@ from app.api.routes.transactions import router as transactions_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes import budgets
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Initialize database tables when the application starts.
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
 app = FastAPI(
     title="Smart Expense Management API",
     description="Backend API for managing income, expenses and budgets",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
-@app.on_event("startup")
-def create_database_tables():
-    Base.metadata.create_all(bind=engine)
 
 app.include_router(auth_router)
 app.include_router(accounts_router)

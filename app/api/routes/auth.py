@@ -54,7 +54,7 @@ def register_user(
 
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Email is already registered"
+            detail="Unable to register user due to a database constraint"
         )
 
     except Exception:

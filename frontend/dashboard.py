@@ -3,7 +3,7 @@ import requests
 import pandas as pd
 import plotly.express as px
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from api import login, api_request, API_URL
 
@@ -1221,12 +1221,10 @@ def show_accounts():
             key=f"account_name_{form_version}"
         )
 
-        initial_balance = st.number_input(
+        initial_balance = st.text_input(
             "Initial Balance (₹)",
-            min_value=0.0,
-            value=0.0,
-            step=100.0,
-            format="%.2f",
+            value="0.0",
+            placeholder="Example: 25000.00",
             key=f"initial_balance_{form_version}"
         )
 
@@ -1244,24 +1242,42 @@ def show_accounts():
                 st.warning("Account name must contain at least 2 characters.")
 
             else:
+                try:
+                    balance_value = Decimal(initial_balance.strip())
 
-                result = api_request(
-                    "POST",
-                    "/accounts/",
-                    json={
-                        "account_name": account_name.strip(),
-                        "initial_balance": initial_balance
-                    }
-                )
+                    if not balance_value.is_finite() or balance_value < 0:
+                        raise ValueError
 
-                if result is not None:
-                    st.session_state["account_success"] = (
-                        f"Account '{result['account_name']}' created successfully!"
+                    if balance_value.as_tuple().exponent < -2:
+                        raise ValueError
+
+                    if balance_value > Decimal("9999999999.99"):
+                        raise ValueError
+
+                except (InvalidOperation, ValueError):
+                    st.error(
+                        "Enter a valid non-negative balance with "
+                        "up to 2 decimal places."
                     )
-                    st.session_state["account_form_version"] = (
-                        st.session_state.get("account_form_version", 0) + 1
+                else:
+                    result = api_request(
+                        "POST",
+                        "/accounts/",
+                        json={
+                            "account_name": account_name.strip(),
+                            "initial_balance": str(balance_value)
+                        }
                     )
-                    st.rerun()
+
+                    if result is not None:
+                        st.session_state["account_success"] = (
+                            f"Account '{result['account_name']}' "
+                            "created successfully!"
+                        )
+                        st.session_state["account_form_version"] = (
+                            st.session_state.get("account_form_version", 0) + 1
+                        )
+                        st.rerun()
 
     # ---------------- EDIT ACCOUNT ----------------
 
@@ -1301,12 +1317,10 @@ def show_accounts():
                     key=f"edit_account_name_{selected_account_id}_{edit_version}"
                 )
 
-                updated_balance = st.number_input(
+                updated_balance = st.text_input(
                     "Initial Balance (₹)",
-                    min_value=0.0,
-                    value=float(selected_account["initial_balance"]),
-                    step=100.0,
-                    format="%.2f",
+                    value=str(selected_account["initial_balance"]),
+                    placeholder="Example: 25000.00",
                     key=f"edit_account_balance_{selected_account_id}_{edit_version}"
                 )
 
@@ -1321,23 +1335,43 @@ def show_accounts():
                             "Account name must contain at least 2 characters."
                         )
                     else:
-                        result = api_request(
-                            "PATCH",
-                            f"/accounts/{selected_account_id}",
-                            json={
-                                "account_name": updated_name.strip(),
-                                "initial_balance": updated_balance
-                            }
-                        )
+                        try:
+                            balance_value = Decimal(updated_balance.strip())
 
-                        if result is not None:
-                            st.session_state["account_success"] = (
-                                f"Account '{result['account_name']}' updated successfully!"
+                            if not balance_value.is_finite() or balance_value < 0:
+                                raise ValueError
+
+                            if balance_value.as_tuple().exponent < -2:
+                                raise ValueError
+
+                            if balance_value > Decimal("9999999999.99"):
+                                raise ValueError
+
+                        except (InvalidOperation, ValueError):
+                            st.error(
+                                "Enter a valid non-negative balance with "
+                                "up to 2 decimal places."
                             )
-                            st.session_state["edit_form_version"] = (
-                                st.session_state.get("edit_form_version", 0) + 1
+                        else:
+                            result = api_request(
+                                "PATCH",
+                                f"/accounts/{selected_account_id}",
+                                json={
+                                    "account_name": updated_name.strip(),
+                                    "initial_balance": str(balance_value)
+                                }
                             )
-                            st.rerun()
+
+                            if result is not None:
+                                st.session_state["account_success"] = (
+                                    f"Account '{result['account_name']}' "
+                                    "updated successfully!"
+                                )
+                                st.session_state["edit_form_version"] = (
+                                    st.session_state.get("edit_form_version", 0) + 1
+                                )
+                                st.rerun()
+
     else:
         st.info("Create an account before trying to edit it.")
 
@@ -1722,7 +1756,7 @@ def show_transactions():
             "Account": account_name,
             "Description": transaction["description"] or "-",
             "Type": category["type"].capitalize(),
-            "Amount (₹)": float(transaction["amount"]),
+            "Amount (₹)": Decimal(str(transaction["amount"])),
         })
 
     if filtered_transactions:
@@ -1757,15 +1791,21 @@ def show_transactions():
         )
 
         total_income = sum(
-            row["Amount (₹)"]
-            for row in filtered_transactions
-            if row["Type"] == "Income"
+            (
+                row["Amount (₹)"]
+                for row in filtered_transactions
+                if row["Type"] == "Income"
+            ),
+            Decimal("0.00")
         )
 
         total_expenses = sum(
-            row["Amount (₹)"]
-            for row in filtered_transactions
-            if row["Type"] == "Expense"
+            (
+                row["Amount (₹)"]
+                for row in filtered_transactions
+                if row["Type"] == "Expense"
+            ),
+            Decimal("0.00")
         )
 
         col1, col2 = st.columns(2)
@@ -1902,7 +1942,7 @@ def show_transactions():
                     f"/transactions/{selected_transaction['transaction_id']}"
                 )
 
-                if result is None:
+                if result is not None:
                     st.session_state["transaction_success"] = (
                         "Transaction deleted successfully!"
                     )
@@ -2130,7 +2170,7 @@ def show_budgets():
                             f"/budgets/{budget['budget_id']}"
                         )
 
-                        if result is None:
+                        if result is not None:
                             st.session_state["budget_success"] = (
                                 "Budget deleted successfully!"
                             )

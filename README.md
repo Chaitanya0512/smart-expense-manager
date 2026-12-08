@@ -4,7 +4,7 @@
 ![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688)
 ![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-FF4B4B)
 ![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791)
-![Tests](https://img.shields.io/badge/Tests-51%20Passed-success)
+![Tests](https://img.shields.io/badge/Tests-53%20Passed-success)
 ![CI](https://github.com/Chaitanya0512/smart-expense-manager/actions/workflows/tests.yml/badge.svg)
 
 A full-stack personal finance management application built using **Python, FastAPI, Streamlit, PostgreSQL, and SQLAlchemy**.
@@ -244,7 +244,7 @@ Run the complete test suite:
 python -m pytest tests/ -v
 ```
 
-**Current test results: 51 passed.**
+**Current test results: 53 passed.**
 
 ## Continuous Integration
 

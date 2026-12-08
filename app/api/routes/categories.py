@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_db, get_current_user
 from app.models.category import Category
+from app.models.transaction import Transaction
+from app.models.budget import Budget
 from app.models.user import User
 from app.schemas.category import (
     CategoryCreate,
@@ -124,6 +126,30 @@ def update_category(
 
     new_name = updates.get("name", category.name)
     new_type = updates.get("type", category.type)
+
+    if new_type != category.type:
+        existing_transaction = db.execute(
+            select(Transaction.transaction_id).where(
+                Transaction.category_id == category_id,
+                Transaction.user_id == current_user.user_id
+            ).limit(1)
+        ).scalar_one_or_none()
+
+        existing_budget = db.execute(
+            select(Budget.budget_id).where(
+                Budget.category_id == category_id,
+                Budget.user_id == current_user.user_id
+            ).limit(1)
+        ).scalar_one_or_none()
+
+        if existing_transaction or existing_budget:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Cannot change category type because transactions "
+                    "or budgets are linked to it"
+                )
+            )
 
     existing_category = db.execute(
         select(Category).where(

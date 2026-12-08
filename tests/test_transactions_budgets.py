@@ -659,3 +659,68 @@ def test_user_cannot_delete_another_users_budget(client):
     )
 
     assert response.status_code == 404
+def test_category_type_change_rejected_with_transactions(client):
+    token = create_user_and_get_token(
+        client, "categorytransaction@example.com", "CategoryTransactionUser"
+    )
+
+    headers = {"Authorization": f"Bearer {token}"}
+    account_id, category_id = create_account_and_category(client, token)
+
+    transaction = client.post(
+        "/transactions/",
+        json={
+            "account_id": account_id,
+            "category_id": category_id,
+            "amount": "1500.00",
+            "description": "Food expense",
+            "transaction_date": "2026-11-15"
+        },
+        headers=headers
+    )
+
+    assert transaction.status_code == 201
+
+    response = client.patch(
+        f"/categories/{category_id}",
+        json={"type": "income"},
+        headers=headers
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Cannot change category type because transactions "
+        "or budgets are linked to it"
+    )
+
+def test_category_type_change_rejected_with_budgets(client):
+    token = create_user_and_get_token(
+        client, "categorybudget@example.com", "CategoryBudgetUser"
+    )
+
+    headers = {"Authorization": f"Bearer {token}"}
+    _, category_id = create_account_and_category(client, token)
+
+    budget = client.post(
+        "/budgets/",
+        json={
+            "category_id": category_id,
+            "amount": "5000.00",
+            "budget_month": "2026-11-01"
+        },
+        headers=headers
+    )
+
+    assert budget.status_code == 201
+
+    response = client.patch(
+        f"/categories/{category_id}",
+        json={"type": "income"},
+        headers=headers
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Cannot change category type because transactions "
+        "or budgets are linked to it"
+    )

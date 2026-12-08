@@ -48,24 +48,37 @@ def setup_test_database():
 
     Base.metadata.drop_all(bind=test_engine)
 
-
 @pytest.fixture
 def db_session():
+    # Clear data left by previous tests, respecting foreign keys.
+    with test_engine.begin() as connection:
+        connection.execute(Budget.__table__.delete())
+        connection.execute(Transaction.__table__.delete())
+        connection.execute(Account.__table__.delete())
+        connection.execute(Category.__table__.delete())
+        connection.execute(User.__table__.delete())
+
     db = TestingSessionLocal()
+
     try:
         yield db
     finally:
         db.close()
 
-
 @pytest.fixture
-def client(db_session):
+def client(db_session, monkeypatch):
+    import app.main as main
+
+    # Ensure application startup uses the test database.
+    monkeypatch.setattr(main, "engine", test_engine)
+
     def override_get_db():
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
 
-    with TestClient(app) as test_client:
-        yield test_client
-
-    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()

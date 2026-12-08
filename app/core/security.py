@@ -19,6 +19,11 @@ if not SECRET_KEY:
 if len(SECRET_KEY) < 32:
     raise ValueError("SECRET_KEY must be at least 32 characters long")
 
+if ACCESS_TOKEN_EXPIRE_MINUTES <= 0:
+    raise ValueError(
+        "ACCESS_TOKEN_EXPIRE_MINUTES must be greater than 0"
+    )
+
 password_hash = PasswordHash.recommended()
 
 
